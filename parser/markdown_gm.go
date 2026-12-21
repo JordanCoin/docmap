@@ -236,6 +236,12 @@ func lineStartsWithHash(source []byte, offset int) bool {
 
 // inlineText returns the plain-text rendering of an inline-bearing node.
 func (c *converter) inlineText(n ast.Node) string {
+	return c.inlineTextWithCode(n, nil)
+}
+
+// Headings and table cells don't pass through attachInline. Keep their code
+// spans while computing the same plain text used for titles and token counts.
+func (c *converter) inlineTextWithCode(n ast.Node, parent *BaseNode) string {
 	var b strings.Builder
 	ast.Walk(n, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -247,15 +253,28 @@ func (c *converter) inlineText(n ast.Node) string {
 		case *ast.String:
 			b.Write(t.Value)
 		case *ast.CodeSpan:
-			for ch := t.FirstChild(); ch != nil; ch = ch.NextSibling() {
-				if tx, ok := ch.(*ast.Text); ok {
-					b.Write(tx.Segment.Value(c.source))
-				}
+			code := c.codeSpanText(t)
+			b.WriteString(code)
+			if parent != nil {
+				parent.Kids = append(parent.Kids, &InlineCode{
+					BaseNode: BaseNode{NKind: KindInlineCode, Start: parent.Start, End: parent.End},
+					Code:     code,
+				})
 			}
 			return ast.WalkSkipChildren, nil
 		}
 		return ast.WalkContinue, nil
 	})
+	return b.String()
+}
+
+func (c *converter) codeSpanText(span *ast.CodeSpan) string {
+	var b strings.Builder
+	for ch := span.FirstChild(); ch != nil; ch = ch.NextSibling() {
+		if tx, ok := ch.(*ast.Text); ok {
+			b.Write(tx.Segment.Value(c.source))
+		}
+	}
 	return b.String()
 }
 
@@ -266,7 +285,7 @@ func (c *converter) convertBlock(n ast.Node) Node {
 	switch node := n.(type) {
 
 	case *ast.Heading:
-		title := c.inlineText(node)
+		title := c.inlineTextWithCode(node, &base)
 		isSetext := false
 		if segs := node.Lines(); segs != nil && segs.Len() > 0 {
 			first := segs.At(0)
@@ -429,7 +448,7 @@ func (c *converter) convertBlock(n ast.Node) Node {
 	case *extast.TableCell:
 		base.NKind = KindTableCell
 		cell := &TableCell{BaseNode: base}
-		cell.TokCount = estimateTokens(c.inlineText(node))
+		cell.TokCount = estimateTokens(c.inlineTextWithCode(node, &cell.BaseNode))
 		return cell
 
 	case *extast.Footnote:
@@ -526,15 +545,9 @@ func (c *converter) attachInline(n ast.Node, parent *Paragraph) {
 				Alt:      c.inlineText(v),
 			})
 		case *ast.CodeSpan:
-			code := ""
-			for ch := v.FirstChild(); ch != nil; ch = ch.NextSibling() {
-				if tx, ok := ch.(*ast.Text); ok {
-					code += string(tx.Segment.Value(c.source))
-				}
-			}
 			parent.Kids = append(parent.Kids, &InlineCode{
 				BaseNode: BaseNode{NKind: KindInlineCode, Start: parent.Start, End: parent.End},
-				Code:     code,
+				Code:     c.codeSpanText(v),
 			})
 			return ast.WalkSkipChildren, nil
 		case *ast.Text:

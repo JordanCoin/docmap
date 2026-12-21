@@ -167,7 +167,8 @@ docmap . --mentions --since HEAD    # Docs that mention files git says changed
 docmap file.md --search "auth"      # Search titles, content, and notables
 docmap dirA dirB --search "auth" --compact  # Search multiple roots
 docmap docs/ --terms-file queries.txt --compact # One query per line
-docmap . --refs                     # Cross-references between docs
+docmap . --refs                     # Markdown links between docs
+docmap . --refs --include-mentions  # Also include paths in inline code
 docmap . --all                      # Include node_modules, vendor and .gitignore'd files
 docmap file.md --json               # Full typed AST as JSON
 ```
@@ -341,11 +342,14 @@ YAML files map keys to sections with nested children. Sequences use `name`/`id`/
 
 ### References mode
 
-See how docs link to each other:
+See how docs link to each other. Targets are shown relative to the directory you scanned, so `[guide](guide.md)` in `docs/other.md` points to `docs/guide.md`.
 
 ```bash
 docmap . --refs
+docmap . --refs --include-mentions
 ```
+
+With `--include-mentions`, a path in inline code (for example, `` `docs/other.md` ``) counts as a mention if it names another parsed document. Paths are resolved relative to the referring file first, then the scanned directory. A link takes precedence over a mention of the same target. Plain prose and fenced examples are not scanned for paths.
 
 ## What docmap recognizes
 
