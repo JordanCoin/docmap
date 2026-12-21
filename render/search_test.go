@@ -106,6 +106,44 @@ func TestResolveRefTarget(t *testing.T) {
 	}
 }
 
+func TestRefsTreeInlinePaths(t *testing.T) {
+	guide := parser.Parse("# Guide\n\nSee `docs/other.md`, `./other.md#start`, and `../README.md`.\n")
+	guide.Filename = "docs/guide.md"
+	other := parser.Parse("# Other\n\nRead `guide.md`. Also [guide](guide.md).\n")
+	other.Filename = "docs/other.md"
+	docs := []*parser.Document{guide, other, {Filename: "README.md"}, {Filename: "guide.md"}}
+
+	out := captureTree(t, func() { RefsTree(docs, ".") })
+	if !containsAll(out, "1 link between docs", "└──▶ docs/guide.md") || strings.Contains(out, "(mention)") {
+		t.Fatalf("links only:\n%s", out)
+	}
+	out = captureTree(t, func() { RefsTreeWithMentions(docs, ".", true) })
+	if !containsAll(out, "1 link, 2 mentions", "├──▷ docs/other.md (mention)", "└──▷ README.md (mention)", "└──▶ docs/guide.md") ||
+		strings.Contains(out, "HUBS:") {
+		t.Fatalf("resolved and deduplicated paths:\n%s", out)
+	}
+}
+
+func TestRefsTreeMentionsOnly(t *testing.T) {
+	doc := parser.Parse("# Guide\n\n`self.md` `missing.md` `cat b.md` `https://host/b.md` or b.md.\n\n```\n`b.md`\n```\n")
+	doc.Filename = "self.md"
+	docs := []*parser.Document{doc, {Filename: "b.md"}}
+	out := captureTree(t, func() { RefsTreeWithMentions(docs, ".", true) })
+	if !strings.Contains(out, "No Markdown links or inline-code path mentions") {
+		t.Fatalf("unexpected mention:\n%s", out)
+	}
+	docs[0] = parser.Parse("- See `b.md`\n")
+	docs[0].Filename = "self.md"
+	out = captureTree(t, func() { RefsTree(docs, ".") })
+	if !containsAll(out, "links only", "--include-mentions") {
+		t.Fatalf("missing hint:\n%s", out)
+	}
+	out = captureTree(t, func() { RefsTreeWithMentions(docs, ".", true) })
+	if !containsAll(out, "0 links, 1 mention", "└──▷ b.md (mention)") {
+		t.Fatalf("mentions only:\n%s", out)
+	}
+}
+
 func TestSectionNotFoundSuggests(t *testing.T) {
 	doc := parser.Parse("# Tool\n\n## Installing\n\nx\n\n## Usage notes\n\ny\n")
 	doc.Filename = "r.md"
