@@ -1562,7 +1562,7 @@ func inlineRefTargets(doc *parser.Document, files map[string]bool) []string {
 			target, _, _ := strings.Cut(filepath.ToSlash(span.Code), "#")
 			to := resolveRefTarget(from, target)
 			if !files[to] {
-				to = target
+				to = path.Clean(target)
 			}
 			if files[to] && to != from {
 				targets = append(targets, to)

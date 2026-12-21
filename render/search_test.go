@@ -124,6 +124,26 @@ func TestRefsTreeInlinePaths(t *testing.T) {
 	}
 }
 
+func TestRefsTreeCodeContexts(t *testing.T) {
+	for _, tt := range []struct{ name, input string }{
+		{"heading", "# See `other.md`"},
+		{"table header", "| `other.md` |\n| --- |\n| next |"},
+		{"table cell", "| Path |\n| --- |\n| **`other.md`** |"},
+		{"root dot", "See `./docs/other.md`"},
+		{"root parent", "See `docs/old/../other.md`"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			guide := parser.Parse(tt.input + "\n")
+			guide.Filename = "docs/guide.md"
+			docs := []*parser.Document{guide, {Filename: "docs/other.md"}}
+			out := captureTree(t, func() { RefsTreeWithMentions(docs, ".", true) })
+			if !containsAll(out, "0 links, 1 mention", "└──▷ docs/other.md (mention)") {
+				t.Fatalf("expected a mention from %s:\n%s", tt.name, out)
+			}
+		})
+	}
+}
+
 func TestRefsTreeMentionsOnly(t *testing.T) {
 	doc := parser.Parse("# Guide\n\n`self.md` `missing.md` `cat b.md` `https://host/b.md` or b.md.\n\n```\n`b.md`\n```\n")
 	doc.Filename = "self.md"
