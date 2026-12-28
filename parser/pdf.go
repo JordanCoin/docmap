@@ -48,10 +48,7 @@ func ParsePDF(filepath string) (*Document, error) {
 		doc.Sections, doc.Source = pageSections(pages)
 	}
 
-	// Calculate total tokens
-	for _, s := range doc.GetAllSections() {
-		doc.TotalTokens += s.Tokens
-	}
+	doc.TotalTokens = rootTokens(doc.Sections)
 
 	return doc, nil
 }

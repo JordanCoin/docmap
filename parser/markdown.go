@@ -83,12 +83,7 @@ func sectionsFromNodes(nodes []Node) ([]*Section, int) {
 		extendSectionRange(r)
 	}
 
-	// Root counts already include all their descendants.
-	total := 0
-	for _, root := range roots {
-		total += root.Tokens
-	}
-	return roots, total
+	return roots, rootTokens(roots)
 }
 
 // extendSectionRange recursively pulls up the deepest LineEnd from a
@@ -333,6 +328,17 @@ func buildTree(sections []*Section) []*Section {
 	}
 
 	return roots
+}
+
+// rootTokens is a document's token total. Section counts are cumulative
+// (each includes its children), so only the roots are summed; summing every
+// section counts nested text once per ancestor.
+func rootTokens(roots []*Section) int {
+	total := 0
+	for _, r := range roots {
+		total += r.Tokens
+	}
+	return total
 }
 
 func calculateCumulativeTokens(s *Section) int {
