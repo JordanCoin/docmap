@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-const cacheVersion = 4 // 4: PDFs cached; PDF text extracted by position
+const cacheVersion = 5 // 5: text and PDF totals count nested sections once (cached totals were inflated)
 
 // cachePayload is the on-disk gob form under the user cache dir.
 // Keyed by absolute path; validated against mtime (unix nano) + size.

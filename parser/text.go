@@ -134,9 +134,7 @@ func ParseText(content string) *Document {
 	for _, r := range doc.Sections {
 		extendSectionRange(r)
 	}
-	for _, s := range all {
-		doc.TotalTokens += s.Tokens
-	}
+	doc.TotalTokens = rootTokens(doc.Sections)
 	return doc
 }
 
