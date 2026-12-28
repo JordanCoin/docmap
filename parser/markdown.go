@@ -83,9 +83,10 @@ func sectionsFromNodes(nodes []Node) ([]*Section, int) {
 		extendSectionRange(r)
 	}
 
+	// Root counts already include all their descendants.
 	total := 0
-	for _, s := range all {
-		total += s.Tokens
+	for _, root := range roots {
+		total += root.Tokens
 	}
 	return roots, total
 }
