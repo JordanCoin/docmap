@@ -252,6 +252,32 @@ func TestNotableAnnotationCodeBlocks(t *testing.T) {
 	}
 }
 
+func TestSingularDocSummary(t *testing.T) {
+	doc := parser.Parse("# Guide\n\n| A | B |\n|---|---|\n| a | b |\n\n- [x] ship\n")
+	out := captureTree(t, func() { renderDocSummary(doc, true) })
+	if !strings.Contains(out, "1 table · 1 task (1 done)") {
+		t.Errorf("file digest: %s", out)
+	}
+}
+
+func TestTypeFilterCounts(t *testing.T) {
+	doc := parser.Parse("# One\n\ntext\n\n# Two\n\ntext\n")
+	doc.Sections[0].Stats = parser.NotableStats{CommitRefs: 1, IssueRefs: 1, Tasks: 1}
+	doc.Sections[1].Stats = parser.NotableStats{IssueRefs: 2}
+	for _, tc := range []struct {
+		kind, header, row string
+	}{
+		{"sha", "1 commit ref in 1 section", "1 commit ref"},
+		{"issue", "3 issue refs in 2 sections", "1 issue ref"},
+		{"task", "1 task in 1 section", "1 task (0 done)"},
+	} {
+		out := captureTree(t, func() { TypeFilter(doc, tc.kind) })
+		if !containsAll(out, tc.header, "\n  "+tc.row+"\n") {
+			t.Errorf("--type %s:\n%s", tc.kind, out)
+		}
+	}
+}
+
 func TestNotableAnnotationStats(t *testing.T) {
 	s := &parser.Section{
 		Stats: parser.NotableStats{

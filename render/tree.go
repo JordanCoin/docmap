@@ -349,7 +349,7 @@ func notableAnnotation(s *parser.Section) string {
 
 	// Aggregate stats (one piece per non-zero counter).
 	if s.Stats.Tasks > 0 {
-		parts = append(parts, fmt.Sprintf("%d tasks (%d done)", s.Stats.Tasks, s.Stats.TasksChecked))
+		parts = append(parts, fmt.Sprintf("%d task%s (%d done)", s.Stats.Tasks, pluralS(s.Stats.Tasks), s.Stats.TasksChecked))
 	}
 	if s.Stats.WikiLinks > 0 {
 		parts = append(parts, fmt.Sprintf("%d wiki", s.Stats.WikiLinks))
@@ -534,10 +534,7 @@ func TypeFilterDocs(docs []*parser.Document, kindName, lang, variant string) {
 		fmt.Printf("No %s found in %d files.\n", label, len(docs))
 		return
 	}
-	if total == 1 {
-		label = strings.TrimSuffix(label, "s")
-	}
-	fmt.Printf("%s%d %s in %d of %d files%s\n", dim, total, label, files, len(docs), reset)
+	fmt.Printf("%s%d %s in %d of %d files%s\n", dim, total, countLabel(label, total), files, len(docs), reset)
 }
 
 // typeFilterDoc renders one document's constructs of kind and returns how
@@ -603,7 +600,7 @@ func typeFilterDoc(doc *parser.Document, kind parser.NodeKind, lang, variant str
 		return 0
 	}
 	label := kindDisplayName(kind)
-	info := fmt.Sprintf("%d %s in %d section%s", total, label, len(hits), pluralS(len(hits)))
+	info := fmt.Sprintf("%d %s in %d section%s", total, countLabel(label, total), len(hits), pluralS(len(hits)))
 	printMiniHeader(doc.Filename+" — "+label, info)
 
 	if len(hits) == 0 {
@@ -618,12 +615,11 @@ func typeFilterDoc(doc *parser.Document, kind parser.NodeKind, lang, variant str
 			fmt.Printf("  %s%s%s\n", dim, formatTypeHit(kind, n), reset)
 		}
 		if h.count > 0 {
-			switch kind {
-			case parser.KindTaskItem:
-				fmt.Printf("  %s%d tasks (%d done)%s\n", dim, h.count, h.extra, reset)
-			default:
-				fmt.Printf("  %s%d %s%s\n", dim, h.count, label, reset)
+			fmt.Printf("  %s%d %s", dim, h.count, countLabel(label, h.count))
+			if kind == parser.KindTaskItem {
+				fmt.Printf(" (%d done)", h.extra)
 			}
+			fmt.Println(reset)
 		}
 		fmt.Println()
 	}
@@ -686,6 +682,13 @@ func resolveKindName(name string) (parser.NodeKind, bool) {
 		return parser.KindEmoji, true
 	}
 	return "", false
+}
+
+func countLabel(plural string, n int) string {
+	if n == 1 {
+		return strings.TrimSuffix(plural, "s")
+	}
+	return plural
 }
 
 // kindDisplayName returns the plural, human-friendly label for a kind.
@@ -1280,25 +1283,25 @@ func renderDocSummary(doc *parser.Document, isLast bool) {
 		parts = append(parts, fmt.Sprintf("%d code", s.CodeBlocks))
 	}
 	if s.Callouts > 0 {
-		parts = append(parts, fmt.Sprintf("%d callouts", s.Callouts))
+		parts = append(parts, fmt.Sprintf("%d callout%s", s.Callouts, pluralS(s.Callouts)))
 	}
 	if s.Tables > 0 {
-		parts = append(parts, fmt.Sprintf("%d tables", s.Tables))
+		parts = append(parts, fmt.Sprintf("%d table%s", s.Tables, pluralS(s.Tables)))
 	}
 	if s.Tasks > 0 {
-		parts = append(parts, fmt.Sprintf("%d tasks (%d done)", s.Tasks, s.TasksChecked))
+		parts = append(parts, fmt.Sprintf("%d task%s (%d done)", s.Tasks, pluralS(s.Tasks), s.TasksChecked))
 	}
 	if s.MathBlocks > 0 {
 		parts = append(parts, fmt.Sprintf("%d math", s.MathBlocks))
 	}
 	if s.Footnotes > 0 {
-		parts = append(parts, fmt.Sprintf("%d footnotes", s.Footnotes))
+		parts = append(parts, fmt.Sprintf("%d footnote%s", s.Footnotes, pluralS(s.Footnotes)))
 	}
 	if s.WikiLinks > 0 {
 		parts = append(parts, fmt.Sprintf("%d wiki", s.WikiLinks))
 	}
 	if s.WikiEmbeds > 0 {
-		parts = append(parts, fmt.Sprintf("%d embeds", s.WikiEmbeds))
+		parts = append(parts, fmt.Sprintf("%d embed%s", s.WikiEmbeds, pluralS(s.WikiEmbeds)))
 	}
 	annotation := ""
 	if len(parts) > 0 {
