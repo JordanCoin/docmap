@@ -565,23 +565,15 @@ func typeFilterDoc(doc *parser.Document, kind parser.NodeKind, lang, variant str
 				}
 				h.nodes = append(h.nodes, n)
 			}
+			for _, n := range s.Refs {
+				if n.Kind() == kind {
+					h.nodes = append(h.nodes, n)
+				}
+			}
 			// Aggregate stats.
-			switch kind {
-			case parser.KindTaskItem:
+			if kind == parser.KindTaskItem {
 				h.count = s.Stats.Tasks
 				h.extra = s.Stats.TasksChecked
-			case parser.KindWikiLink:
-				h.count = s.Stats.WikiLinks
-			case parser.KindWikiEmbed:
-				h.count = s.Stats.WikiEmbeds
-			case parser.KindMention:
-				h.count = s.Stats.Mentions
-			case parser.KindIssueRef:
-				h.count = s.Stats.IssueRefs
-			case parser.KindCommitRef:
-				h.count = s.Stats.CommitRefs
-			case parser.KindEmoji:
-				h.count = s.Stats.Emojis
 			}
 			if len(h.nodes) > 0 || h.count > 0 {
 				hits = append(hits, h)
@@ -611,19 +603,84 @@ func typeFilterDoc(doc *parser.Document, kind parser.NodeKind, lang, variant str
 	for _, h := range hits {
 		crumb := breadcrumb(h.section)
 		fmt.Printf("%s%s%s %s(%s)%s\n", bold+cyan, crumb, reset, dim, formatTokens(h.section.Tokens), reset)
+		var at refCursor
 		for _, n := range h.nodes {
-			fmt.Printf("  %s%s%s\n", dim, formatTypeHit(kind, n), reset)
+			row := ""
+			if value := refValue(n); value != "" {
+				row = fmt.Sprintf(":%-4d  %s", at.line(doc, n, value), value)
+			} else {
+				row = formatTypeHit(kind, n)
+			}
+			fmt.Printf("  %s%s%s\n", dim, row, reset)
 		}
 		if h.count > 0 {
-			fmt.Printf("  %s%d %s", dim, h.count, countLabel(label, h.count))
-			if kind == parser.KindTaskItem {
-				fmt.Printf(" (%d done)", h.extra)
-			}
-			fmt.Println(reset)
+			fmt.Printf("  %s%d %s (%d done)%s\n", dim, h.count, countLabel(label, h.count), h.extra, reset)
 		}
 		fmt.Println()
 	}
 	return total
+}
+
+// refValue renders an inline reference the way it is written in markdown,
+// or "" for any other node.
+func refValue(n parser.Node) string {
+	switch v := n.(type) {
+	case *parser.CommitRef:
+		return v.SHA
+	case *parser.IssueRef:
+		return fmt.Sprintf("%s#%d", v.Repo, v.Number)
+	case *parser.Mention:
+		return "@" + v.User
+	case *parser.Emoji:
+		return ":" + v.Name + ":"
+	case *parser.WikiLink:
+		value := v.Target
+		if v.Anchor != "" {
+			value += "#" + v.Anchor
+		}
+		if v.Block != "" {
+			value += "#^" + v.Block
+		}
+		if v.Alias != "" {
+			value += "|" + v.Alias
+		}
+		return "[[" + value + "]]"
+	case *parser.WikiEmbed:
+		return "![[" + v.Target + "]]"
+	}
+	return ""
+}
+
+// refCursor finds the source line of each reference of one kind, in document
+// order. The AST only records the line its paragraph starts on.
+type refCursor struct {
+	para, row, col int
+}
+
+func (c *refCursor) line(doc *parser.Document, n parser.Node, value string) int {
+	if n.LineStart() != c.para {
+		*c = refCursor{para: n.LineStart(), row: n.LineStart()}
+	}
+	needles := []string{strings.TrimSuffix(value, "]]")}
+	if v, ok := n.(*parser.IssueRef); ok && v.Repo == "" {
+		needles = append(needles, fmt.Sprintf("GH-%d", v.Number))
+	}
+	for row, col := c.row, c.col; ; row, col = row+1, 0 {
+		text := doc.SourceSpan(row, row)
+		if strings.TrimSpace(text) == "" {
+			return c.para
+		}
+		end := -1
+		for _, needle := range needles {
+			if i := strings.Index(text[col:], needle); i >= 0 && (end < 0 || col+i+len(needle) < end) {
+				end = col + i + len(needle)
+			}
+		}
+		if end >= 0 {
+			c.row, c.col = row, end
+			return row
+		}
+	}
 }
 
 // matchesSubFilter checks optional --lang / --kind sub-filters against a

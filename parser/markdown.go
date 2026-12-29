@@ -67,8 +67,9 @@ func sectionsFromNodes(nodes []Node) ([]*Section, int) {
 		current.Tokens += n.Tokens()
 		current.LineEnd = n.LineEnd()
 
-		nots, stats := collectNotables(n)
+		nots, refs, stats := collectNotables(n)
 		current.Notables = append(current.Notables, nots...)
+		current.Refs = append(current.Refs, refs...)
 		current.Stats.add(stats)
 	}
 	finalize(0)
@@ -110,11 +111,11 @@ func (s *NotableStats) add(other NotableStats) {
 }
 
 // collectNotables walks root and classifies descendants into per-instance
-// notables (returned as a slice) and aggregated counts (stats). Callouts,
+// notables, inline references, and aggregated counts (stats). Callouts,
 // tables, and definition lists are treated as atomic units: their children
 // are not traversed, so a wiki link inside a callout won't be counted twice.
-func collectNotables(root Node) ([]Node, NotableStats) {
-	var notables []Node
+func collectNotables(root Node) ([]Node, []Node, NotableStats) {
+	var notables, refs []Node
 	var stats NotableStats
 
 	Walk(root, func(n Node) bool {
@@ -151,26 +152,32 @@ func collectNotables(root Node) ([]Node, NotableStats) {
 			return true
 		case *WikiLink:
 			stats.WikiLinks++
+			refs = append(refs, v)
 			return true
 		case *WikiEmbed:
 			stats.WikiEmbeds++
+			refs = append(refs, v)
 			return true
 		case *Mention:
 			stats.Mentions++
+			refs = append(refs, v)
 			return true
 		case *IssueRef:
 			stats.IssueRefs++
+			refs = append(refs, v)
 			return true
 		case *CommitRef:
 			stats.CommitRefs++
+			refs = append(refs, v)
 			return true
 		case *Emoji:
 			stats.Emojis++
+			refs = append(refs, v)
 			return true
 		}
 		return true
 	})
-	return notables, stats
+	return notables, refs, stats
 }
 
 // referencesFromNodes walks the AST and returns every Link whose target is
@@ -261,6 +268,9 @@ type Reference struct {
 // math blocks, HTML blocks, footnote definitions, definition lists. It is
 // populated one-per-instance so the renderer can print each as its own line.
 //
+// Refs lists the inline references counted in Stats (wiki links, embeds,
+// mentions, issues, commits, emoji) for the --type drill-down.
+//
 // Stats aggregates counts of things that would be noisy per-instance
 // (task list items, Obsidian wiki links, Obsidian embeds). They are
 // rendered as a single summary line per section.
@@ -275,6 +285,7 @@ type Section struct {
 	LineStart int
 	LineEnd   int
 	Notables  []Node
+	Refs      []Node
 	Stats     NotableStats
 }
 
