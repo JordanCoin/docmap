@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-const cacheVersion = 4 // 4: PDFs cached; PDF text extracted by position
+const cacheVersion = 6 // 6: headings and table cells retain inline paths and links
 
 // cachePayload is the on-disk gob form under the user cache dir.
 // Keyed by absolute path; validated against mtime (unix nano) + size.

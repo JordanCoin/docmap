@@ -28,7 +28,7 @@ docmap .
 │  33 tasks (19 done) · 4 wiki · 6 embeds               │
 ╰────────────────────────────────────────────────────────╯
 
-├── README.md (3.8k, 18 §) · 14 code · 1 tables
+├── README.md (3.8k, 18 §) · 14 code · 1 table
 ├── docs/ARCHITECTURE.md (7.7k, 33 §) · 6 code · 3 callouts
 ├── docs/API.md (12.1k, 47 §) · 21 code · 4 tables
 └── CHANGELOG.md (15.2k, 41 §) · 2 callouts
@@ -350,6 +350,8 @@ docmap . --refs --include-mentions
 ```
 
 With `--include-mentions`, a path in inline code (for example, `` `docs/other.md` ``) counts as a mention if it names another parsed document. Paths are resolved relative to the referring file first, then the scanned directory. A link takes precedence over a mention of the same target. Plain prose and fenced examples are not scanned for paths.
+
+Headings and table cells retain `inline_code` and `link` children in `--json` even without `--include-mentions`. Line lookups still report the heading or table cell.
 
 ## What docmap recognizes
 

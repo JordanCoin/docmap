@@ -252,6 +252,66 @@ func TestNotableAnnotationCodeBlocks(t *testing.T) {
 	}
 }
 
+func TestSingularDocSummary(t *testing.T) {
+	doc := parser.Parse("# Guide\n\n| A | B |\n|---|---|\n| a | b |\n\n- [x] ship\n")
+	out := captureTree(t, func() { renderDocSummary(doc, true) })
+	if !strings.Contains(out, "1 table · 1 task (1 done)") {
+		t.Errorf("file digest: %s", out)
+	}
+}
+
+func TestTypeFilterCounts(t *testing.T) {
+	doc := parser.Parse("# One\n\nabc1234def #1\n\n- [ ] x\n\n# Two\n\n#2 #3\n")
+	for _, tc := range []struct {
+		kind, header, row string
+	}{
+		{"sha", "1 commit ref in 1 section", ":3     abc1234def"},
+		{"issue", "3 issue refs in 2 sections", ":3     #1"},
+		{"task", "1 task in 1 section", "1 task (0 done)"},
+	} {
+		out := captureTree(t, func() { TypeFilter(doc, tc.kind) })
+		if !containsAll(out, tc.header, "\n  "+tc.row+"\n") {
+			t.Errorf("--type %s:\n%s", tc.kind, out)
+		}
+	}
+}
+
+func TestTypeFilterListsInlineRefs(t *testing.T) {
+	doc := parser.Parse(`---
+title: x
+---
+# Guide
+
+wrapped @bob abc1234def #123 GH-7
+then #12 and o/r#9 with #7
+[[Page#Top|alias]] ![[a.png|200]] :tada: @bob
+[[Page]] ![[b.pdf#page=3]]
+
+- item
+  cont #12
+- #12
+`)
+	for _, tc := range []struct {
+		kind string
+		rows []string
+	}{
+		{"sha", []string{":6     abc1234def"}},
+		{"issue", []string{":6     #123", ":6     #7", ":7     #12", ":7     o/r#9", ":7     #7", ":12    #12", ":13    #12"}},
+		{"mention", []string{":6     @bob", ":8     @bob"}},
+		{"emoji", []string{":8     :tada:"}},
+		{"wiki", []string{":8     [[Page#Top|alias]]", ":9     [[Page]]"}},
+		{"embed", []string{":8     ![[a.png]]", ":9     ![[b.pdf]]"}},
+	} {
+		out := captureTree(t, func() { TypeFilter(doc, tc.kind) })
+		_, body, _ := strings.Cut(out, "Guide (")
+		_, body, _ = strings.Cut(body, "\n")
+		want := "  " + strings.Join(tc.rows, "\n  ") + "\n\n"
+		if body != want {
+			t.Errorf("--type %s:\n%swant:\n%s", tc.kind, body, want)
+		}
+	}
+}
+
 func TestNotableAnnotationStats(t *testing.T) {
 	s := &parser.Section{
 		Stats: parser.NotableStats{

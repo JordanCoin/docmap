@@ -94,3 +94,28 @@ func TestParseText_Empty(t *testing.T) {
 		t.Fatalf("empty text: %+v", doc)
 	}
 }
+
+func TestParseTextTotalCountsNestedTokensOnce(t *testing.T) {
+	src := "1 Introduction\n\nintro body text here.\n\n1.1 Background\n\nbackground body text.\n\n" +
+		"1.1.1 Detail\n\ndetail body text here.\n\n2 Results\n\nresults body text.\n"
+	doc := ParseText(src)
+	if d := doc.GetSection("1.1.1 Detail"); d == nil || d.Parent == nil || d.Parent.Parent == nil {
+		t.Fatalf("fixture must nest three levels: %v", titles(doc))
+	}
+	want := 0
+	for _, s := range doc.GetAllSections() {
+		want += estimateTokens(s.Title) + estimateTokens(s.Content)
+	}
+	if doc.TotalTokens != want {
+		t.Fatalf("TotalTokens = %d, want %d (each section's title and body once)", doc.TotalTokens, want)
+	}
+}
+
+func TestRootTokensSkipsChildren(t *testing.T) {
+	child := &Section{Tokens: 5}
+	root := &Section{Tokens: 3, Children: []*Section{child}}
+	calculateCumulativeTokens(root)
+	if got := rootTokens([]*Section{root, {Tokens: 2}}); got != 10 {
+		t.Fatalf("rootTokens = %d, want 10", got)
+	}
+}

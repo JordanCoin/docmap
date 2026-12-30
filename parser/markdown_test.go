@@ -208,3 +208,32 @@ func TestSourceSpan(t *testing.T) {
 		t.Fatalf("span missing heading source, got %q", got)
 	}
 }
+
+func TestParseTotalsCountNestedTokensOnce(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{"three levels", "# Guide\n\nSome introductory text.\n\n## Setup\n\nSet up the workspace.\n\n### Details\n\nUse the default configuration."},
+		{"multiple roots", "# Guide\n\n## Setup\n\nSet up the workspace.\n\n# Reference\n\nRead the available options."},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := Parse(tc.content)
+			want := 0
+			for _, node := range doc.Nodes {
+				want += node.Tokens()
+			}
+			if got := doc.TotalTokens; got != want {
+				t.Errorf("document tokens = %d, want %d (counting each node once)", got, want)
+			}
+			rootTokens := 0
+			for _, section := range doc.Sections {
+				rootTokens += section.Tokens
+			}
+			if rootTokens != want {
+				t.Errorf("total of cumulative root counts = %d, want %d", rootTokens, want)
+			}
+		})
+	}
+}

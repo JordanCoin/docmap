@@ -144,6 +144,20 @@ func TestRefsTreeCodeContexts(t *testing.T) {
 	}
 }
 
+func TestInlinePathContext(t *testing.T) {
+	doc := parser.Parse("# Root `b.md`\n\n| Path |\n| --- |\n| [`b.md`](b.md) |\n")
+	doc.Filename = "a.md"
+	docs := []*parser.Document{doc, {Filename: "b.md"}}
+	out := captureTree(t, func() { RefsTreeWithMentions(docs, ".", true) })
+	if !containsAll(out, "1 link, 0 mentions", "└──▶ b.md") {
+		t.Errorf("table link should take precedence:\n%s", out)
+	}
+	out = captureTree(t, func() { AtLine(doc, 1) })
+	if !containsAll(out, "heading L1", "level=1", "Root b.md") {
+		t.Errorf("lost heading context:\n%s", out)
+	}
+}
+
 func TestRefsTreeMentionsOnly(t *testing.T) {
 	doc := parser.Parse("# Guide\n\n`self.md` `missing.md` `cat b.md` `https://host/b.md` or b.md.\n\n```\n`b.md`\n```\n")
 	doc.Filename = "self.md"
