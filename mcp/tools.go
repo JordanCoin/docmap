@@ -187,17 +187,7 @@ func handleAtLine(_ context.Context, _ *mcpsdk.CallToolRequest, in atLineInput) 
 		return toolErr("at_line requires a single file path")
 	}
 	doc := ld.Docs[0]
-	var found parser.Node
-	var findDeepest func([]parser.Node)
-	findDeepest = func(nodes []parser.Node) {
-		for _, n := range nodes {
-			if n.LineStart() <= in.Line && (n.LineEnd() == 0 || n.LineEnd() >= in.Line) {
-				found = n
-			}
-			findDeepest(n.Children())
-		}
-	}
-	findDeepest(doc.Nodes)
+	found := doc.NodeAtLine(in.Line)
 
 	var containing *parser.Section
 	var walk func([]*parser.Section)

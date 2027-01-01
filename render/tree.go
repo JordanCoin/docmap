@@ -900,18 +900,7 @@ func printMiniHeader(title, info string) {
 // from elsewhere (a grep hit, a diff, an error) and needs to know what
 // construct lives there.
 func AtLine(doc *parser.Document, line int) {
-	// Find the deepest block node whose range contains `line`.
-	var found parser.Node
-	var findDeepest func(nodes []parser.Node)
-	findDeepest = func(nodes []parser.Node) {
-		for _, n := range nodes {
-			if n.LineStart() <= line && (n.LineEnd() == 0 || n.LineEnd() >= line) {
-				found = n
-			}
-			findDeepest(n.Children())
-		}
-	}
-	findDeepest(doc.Nodes)
+	found := doc.NodeAtLine(line)
 
 	// Find the section breadcrumb that contains this line.
 	var containingSection *parser.Section
@@ -1603,36 +1592,84 @@ func resolveRefTarget(from, target string) string {
 	return joined
 }
 
-// RefsTree renders document references (links to other .md files)
+// RefsTree renders Markdown links between documents.
 func RefsTree(docs []*parser.Document, dirName string) {
-	// Build reference graph
-	type RefInfo struct {
-		From string
-		To   string
-		Text string
-		Line int
+	RefsTreeWithMentions(docs, dirName, false)
+}
+
+// inlineRefTargets checks whole code spans, not prose or fenced examples.
+// Prefer a sibling over a similarly named file in the walked root.
+func inlineRefTargets(doc *parser.Document, files map[string]bool) []string {
+	from := filepath.ToSlash(doc.Filename)
+	var targets []string
+	for _, root := range doc.Nodes {
+		parser.Walk(root, func(n parser.Node) bool {
+			span, ok := n.(*parser.InlineCode)
+			if !ok {
+				return true
+			}
+			target, _, _ := strings.Cut(filepath.ToSlash(span.Code), "#")
+			to := resolveRefTarget(from, target)
+			if !files[to] {
+				to = path.Clean(target)
+			}
+			if files[to] && to != from {
+				targets = append(targets, to)
+			}
+			return false
+		})
 	}
+	return targets
+}
 
-	var allRefs []RefInfo
-	fileRefs := make(map[string][]string)  // file -> files it references
-	fileRefBy := make(map[string][]string) // file -> files that reference it
-
-	for _, doc := range docs {
-		for _, ref := range doc.References {
-			to := resolveRefTarget(doc.Filename, ref.Target)
-			allRefs = append(allRefs, RefInfo{
-				From: doc.Filename,
-				To:   to,
-				Text: ref.Text,
-				Line: ref.Line,
-			})
-			fileRefs[doc.Filename] = append(fileRefs[doc.Filename], to)
-			fileRefBy[to] = append(fileRefBy[to], doc.Filename)
+// RefsTreeWithMentions optionally adds inline-code paths to other parsed docs.
+func RefsTreeWithMentions(docs []*parser.Document, dirName string, includeMentions bool) {
+	files := make(map[string]bool)
+	if includeMentions {
+		for _, doc := range docs {
+			files[filepath.ToSlash(doc.Filename)] = true
 		}
 	}
 
-	if len(allRefs) == 0 {
-		fmt.Println("No markdown cross-references found")
+	type edge struct {
+		to      string
+		mention bool
+	}
+	fileRefs := make(map[string][]edge)
+	fileRefBy := make(map[string]int)
+	var links, mentions int
+	for _, doc := range docs {
+		// One edge per resolved target. An explicit link wins over a mention.
+		seen := make(map[string]bool)
+		add := func(to string, mention bool) {
+			if seen[to] {
+				return
+			}
+			seen[to] = true
+			fileRefs[doc.Filename] = append(fileRefs[doc.Filename], edge{to, mention})
+			fileRefBy[to]++
+			if mention {
+				mentions++
+			} else {
+				links++
+			}
+		}
+		for _, ref := range doc.References {
+			add(resolveRefTarget(doc.Filename, ref.Target), false)
+		}
+		if includeMentions {
+			for _, to := range inlineRefTargets(doc, files) {
+				add(to, true)
+			}
+		}
+	}
+
+	if links+mentions == 0 {
+		if includeMentions {
+			fmt.Println("No Markdown links or inline-code path mentions found")
+		} else {
+			fmt.Println("No markdown cross-references found (links only; try --include-mentions)")
+		}
 		return
 	}
 
@@ -1645,7 +1682,11 @@ func RefsTree(docs []*parser.Document, dirName string) {
 	top, innerWidth := boxLine(dirName+"/", innerWidth)
 	fmt.Println(top)
 
-	info := fmt.Sprintf("References: %d links between docs", len(allRefs))
+	info := fmt.Sprintf("References: %d link%s", links, pluralS(links))
+	if includeMentions {
+		info += fmt.Sprintf(", %d mention%s", mentions, pluralS(mentions))
+	}
+	info += " between docs"
 	fmt.Println(boxInfo(info, innerWidth))
 	fmt.Printf("╰%s╯\n", strings.Repeat("─", innerWidth))
 	fmt.Println()
@@ -1656,9 +1697,9 @@ func RefsTree(docs []*parser.Document, dirName string) {
 		count int
 	}
 	var hubs []hub
-	for file, refs := range fileRefBy {
-		if len(refs) >= 2 {
-			hubs = append(hubs, hub{file, len(refs)})
+	for file, count := range fileRefBy {
+		if count >= 2 {
+			hubs = append(hubs, hub{file, count})
 		}
 	}
 
@@ -1691,31 +1732,23 @@ func RefsTree(docs []*parser.Document, dirName string) {
 	// Group by source file
 	printed := make(map[string]bool)
 	for _, doc := range docs {
-		if len(doc.References) == 0 {
-			continue
-		}
-		if printed[doc.Filename] {
+		targets := fileRefs[doc.Filename]
+		if len(targets) == 0 || printed[doc.Filename] {
 			continue
 		}
 		printed[doc.Filename] = true
 
-		// Dedupe targets
-		seen := make(map[string]bool)
-		var targets []string
-		for _, ref := range doc.References {
-			if !seen[ref.Target] {
-				targets = append(targets, ref.Target)
-				seen[ref.Target] = true
-			}
-		}
-
-		fmt.Printf("  %s%s%s\n", bold, doc.Filename, reset)
+		fmt.Printf("  %s%s%s\n", bold, filepath.ToSlash(doc.Filename), reset)
 		for i, target := range targets {
-			connector := "├──▶ "
+			connector := "├──"
 			if i == len(targets)-1 {
-				connector = "└──▶ "
+				connector = "└──"
 			}
-			fmt.Printf("  %s%s%s%s\n", dim, connector, reset, target)
+			if target.mention {
+				fmt.Printf("  %s%s▷ %s%s (mention)\n", dim, connector, reset, target.to)
+			} else {
+				fmt.Printf("  %s%s▶ %s%s\n", dim, connector, reset, target.to)
+			}
 		}
 		fmt.Println()
 	}

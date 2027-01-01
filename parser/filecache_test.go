@@ -1,12 +1,33 @@
 package parser
 
 import (
+	"bytes"
+	"encoding/gob"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestCacheRejectsPreMentionTree(t *testing.T) {
+	t.Setenv("DOCMAP_NO_CACHE", "")
+	cacheDirForTest = t.TempDir()
+	t.Cleanup(func() { cacheDirForTest = "" })
+	path := filepath.Join(cacheDirForTest, "guide.md")
+	// Version 5 did not store inline code in headings or table cells.
+	var buf bytes.Buffer
+	old := cachePayload{Version: 5, AbsPath: path, MtimeNS: 123, Size: 42}
+	if err := gob.NewEncoder(&buf).Encode(old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDirForTest, cacheFileName(path)), buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cacheGet(path, old.MtimeNS, old.Size); ok {
+		t.Fatal("accepted a cached tree without inline path mentions")
+	}
+}
 
 func TestParseFileCacheHit(t *testing.T) {
 	dir := t.TempDir()

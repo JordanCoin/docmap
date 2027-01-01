@@ -9,6 +9,23 @@ import (
 	"github.com/JordanCoin/docmap/internal/docset"
 )
 
+func TestAtLineInlinePathContext(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "guide.md")
+	content := "# Root `a.md`\n\n| Path |\n| --- |\n| `b.md` |\n"
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for line, want := range map[int]string{1: "heading", 5: "table_cell"} {
+		res, out, err := handleAtLine(context.Background(), nil, atLineInput{Path: path, Line: line})
+		if err != nil || res == nil || res.IsError {
+			t.Fatalf("at_line: res=%v err=%v", res, err)
+		}
+		if node, ok := out.(map[string]any)["node"].(docset.JSONNode); !ok || node.Kind != want {
+			t.Errorf("line %d: want %s, got %#v", line, want, out)
+		}
+	}
+}
+
 func TestToolContracts(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "guide.md")

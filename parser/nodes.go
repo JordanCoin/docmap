@@ -393,6 +393,21 @@ type ContentSummary struct {
 
 // ---------- Traversal ----------
 
+// NodeAtLine returns the innermost matching node. Inline paths in headings
+// and table cells share the parent's range; keep the surrounding context.
+func (d *Document) NodeAtLine(line int) Node {
+	var found Node
+	for _, root := range d.Nodes {
+		Walk(root, func(n Node) bool {
+			if n.LineStart() <= line && (n.LineEnd() == 0 || n.LineEnd() >= line) {
+				found = n
+			}
+			return n.Kind() != KindHeading && n.Kind() != KindTableCell
+		})
+	}
+	return found
+}
+
 // Walk invokes fn for every node reachable from root, depth-first.
 // Returning false from fn skips descending into that node's children.
 func Walk(root Node, fn func(Node) bool) {

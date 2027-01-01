@@ -79,6 +79,7 @@ func main() {
 	var atLine int
 	var sinceRef string
 	var showRefs bool
+	var includeMentions bool
 	var jsonMode bool
 	var stdinMode bool
 	var walkAll bool
@@ -153,6 +154,8 @@ func main() {
 			i++
 		case "--refs", "-r":
 			showRefs = true
+		case "--include-mentions":
+			includeMentions = true
 		case "--json", "-j":
 			jsonMode = true
 		case "--stdin":
@@ -211,6 +214,10 @@ func main() {
 	}
 	if len(targets) > 0 {
 		target = targets[0]
+	}
+	if includeMentions && !showRefs {
+		fmt.Fprintln(os.Stderr, "Error: --include-mentions requires --refs")
+		os.Exit(1)
 	}
 	if compact && searchQuery == "" && termsFile == "" {
 		fmt.Fprintln(os.Stderr, "Error: --compact requires --search or --terms-file")
@@ -294,7 +301,7 @@ func main() {
 		} else if jsonMode {
 			outputJSON(docs, manifest.Root)
 		} else if showRefs {
-			render.RefsTree(docs, manifest.Root)
+			render.RefsTreeWithMentions(docs, manifest.Root, includeMentions)
 		} else {
 			render.MultiTree(docs, manifest.Root)
 		}
@@ -381,7 +388,7 @@ func main() {
 		} else if sectionFilter != "" {
 			outputSection(docs, sectionFilter)
 		} else if showRefs {
-			render.RefsTree(docs, target)
+			render.RefsTreeWithMentions(docs, target, includeMentions)
 		} else {
 			render.MultiTree(docs, target)
 		}
@@ -1074,6 +1081,7 @@ Flags:
                          (runs git from the file's repo; works on a file or dir)
                          Combine with --json for changed_lines + deleted files
   -r, --refs             Show cross-references between markdown files
+  --include-mentions     With --refs, include inline-code paths to other parsed docs
   -j, --json             Output JSON format
   -v, --version          Print version
   -h, --help             Show this help
